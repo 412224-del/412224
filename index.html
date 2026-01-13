@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高一知識地牢 - Planner Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #0d0221;
+            color: #fff;
+            font-family: 'Noto Sans TC', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        .pixel-font { font-family: 'Press Start 2P', cursive; }
+
+        .game-screen {
+            width: 100%;
+            max-width: 600px;
+            background: #1a1b41;
+            border: 6px solid #4e4e4e;
+            image-rendering: pixelated;
+            box-shadow: 0 0 0 6px #000, 0 20px 60px rgba(0,0,0,0.8);
+            position: relative;
+            height: 90vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hp-bar {
+            height: 12px;
+            background: #222;
+            border: 2px solid #fff;
+            position: relative;
+        }
+        .hp-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff4d4d, #f06);
+            transition: width 0.4s ease-out;
+        }
+
+        .battle-btn {
+            background: #261447;
+            border: 3px solid #5d2e8c;
+            box-shadow: 0 4px 0 #000;
+            transition: all 0.1s;
+        }
+        .battle-btn:hover:not(:disabled) { border-color: #ff007f; background: #3d1c71; }
+        .battle-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 #000; }
+        .battle-btn:disabled { opacity: 0.4; filter: grayscale(1); }
+
+        .monster-sprite {
+            width: 100px;
+            height: 100px;
+            animation: float 2s infinite ease-in-out;
+        }
+
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+        .scanline {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(transparent 50%, rgba(0,0,0,0.05) 50%);
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .dialog-box {
+            background: #000;
+            border: 2px solid #ff007f;
+            padding: 12px;
+            min-height: 80px;
+        }
+
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #ff007f; }
+
+        /* Planner Specific */
+        .tab-btn {
+            flex: 1;
+            padding: 8px;
+            font-size: 10px;
+            text-align: center;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+        }
+        .tab-btn.active {
+            border-bottom-color: #ff007f;
+            color: #ff007f;
+        }
+        .todo-item {
+            background: rgba(255,255,255,0.05);
+            border-left: 3px solid #5d2e8c;
+            margin-bottom: 6px;
+            padding: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .todo-item.done {
+            border-left-color: #0ff;
+            opacity: 0.6;
+            text-decoration: line-through;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-screen">
+    <div class="scanline"></div>
+
+    <!-- Top HUD -->
+    <div class="p-4 bg-black/40 border-b border-white/10 flex justify-between items-center">
+        <div>
+            <p class="pixel-font text-[8px] text-yellow-400">LV.<span id="level">1</span>勇者</p>
+            <div class="w-24 mt-1 hp-bar"><div id="playerHp" class="hp-fill" style="width: 100%"></div></div>
+        </div>
+        <div class="text-right">
+            <p class="pixel-font text-[7px] text-blue-300">EXP <span id="expDisplay">0</span></p>
+            <p id="countdownDisplay" class="text-[10px] text-red-400 font-bold mt-1">考試倒數: -- 天</p>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex bg-black/60">
+        <div id="tab-dungeon" class="tab-btn active pixel-font" onclick="switchTab('dungeon')">地牢戰鬥</div>
+        <div id="tab-planner" class="tab-btn pixel-font" onclick="switchTab('planner')">讀書計畫</div>
+        <div id="tab-index" class="tab-btn pixel-font" onclick="switchTab('index')">錯題本</div>
+    </div>
+
+    <!-- Content Area -->
+    <div id="content" class="flex-grow overflow-y-auto p-4 custom-scroll">
+        
+        <!-- Tab: Dungeon -->
+        <div id="view-dungeon" class="space-y-4">
+            <div id="stage" class="bg-black/60 h-32 rounded border border-slate-700 flex items-center justify-center relative">
+                <div class="flex flex-col items-center">
+                    <div id="monsterEmoji" class="monster-sprite text-6xl flex items-center justify-center">🏯</div>
+                    <p id="monsterName" class="pixel-font text-[8px] mt-2 text-slate-400">請選擇地牢</p>
+                </div>
+            </div>
+
+            <div id="dungeon-menu" class="space-y-2">
+                <button onclick="startGame('ENGLISH')" class="battle-btn w-full p-3 flex justify-between items-center rounded">
+                    <span class="text-sm font-bold">🔤 英文：語法迷宮</span>
+                    <span class="pixel-font text-[7px] text-green-400">EASY</span>
+                </button>
+                <button onclick="startGame('MATH')" class="battle-btn w-full p-3 flex justify-between items-center rounded">
+                    <span class="text-sm font-bold">📐 數學：邏輯高塔</span>
+                    <span class="pixel-font text-[7px] text-yellow-400">MED</span>
+                </button>
+                <button onclick="startGame('SCIENCE')" class="battle-btn w-full p-3 flex justify-between items-center rounded">
+                    <span class="text-sm font-bold">🧪 科學：量子荒原</span>
+                    <span class="pixel-font text-[7px] text-red-400">HARD</span>
+                </button>
+            </div>
+
+            <div id="battle-ui" class="hidden space-y-3">
+                <div class="dialog-box"><p id="questionText" class="text-sm">載入中...</p></div>
+                <div id="options" class="grid grid-cols-1 gap-2"></div>
+                <div class="flex gap-2">
+                    <button onclick="useSkill('hint')" class="battle-btn flex-1 py-2 rounded text-[9px] pixel-font">💡 提示</button>
+                    <button onclick="useSkill('heal')" class="battle-btn flex-1 py-2 rounded text-[9px] pixel-font">🧪 治癒</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Planner -->
+        <div id="view-planner" class="hidden space-y-4">
+            <div class="bg-black/40 p-3 rounded border border-white/10">
+                <p class="pixel-font text-[8px] text-sky-400 mb-2">設定大考日期</p>
+                <input type="date" id="examDateInput" class="bg-slate-800 text-white p-2 rounded w-full text-xs" onchange="updateCountdown()">
+            </div>
+
+            <div class="bg-black/40 p-3 rounded border border-white/10">
+                <p class="pixel-font text-[8px] text-green-400 mb-2">今日修練任務</p>
+                <div class="flex gap-2 mb-3">
+                    <input type="text" id="todoInput" placeholder="輸入計畫 (如：英文 L1)" class="bg-slate-800 text-white p-2 rounded flex-grow text-xs">
+                    <button onclick="addTodo()" class="bg-sky-700 px-3 rounded text-xs">新增</button>
+                </div>
+                <div id="todoList" class="space-y-1"></div>
+            </div>
+            
+            <p class="text-[10px] text-slate-400 italic">完成任務可恢復 10% 生命值並獲得少量經驗值！</p>
+        </div>
+
+        <!-- Tab: Index -->
+        <div id="view-index" class="hidden space-y-3">
+            <h3 class="pixel-font text-[8px] text-pink-400 underline">已記錄的強敵紀錄</h3>
+            <div id="indexList" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- Footer Stats (Result Overlay) -->
+    <div id="resultOverlay" class="hidden absolute inset-0 bg-black/90 z-50 flex items-center justify-center p-6 text-center">
+        <div class="space-y-4">
+            <h2 id="resultTitle" class="pixel-font text-xl text-yellow-400">MISSION</h2>
+            <div id="resultStats" class="text-sm"></div>
+            <button onclick="closeResult()" class="battle-btn px-8 py-3 rounded pixel-font text-[10px]">確認</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Data ---
+    const quizData = {
+        ENGLISH: { name: "英文幻影", emoji: "👻", q: [{q:"Our teacher suggested ___ to the library.", a:["go","to go","going","goes"], c:2, h:"Suggest + Ving", exp:"Suggest 必考點。"}] },
+        MATH: { name: "幾何巨獸", emoji: "💎", q: [{q:"若 f(x)=2x-1, 求 f(1)", a:["1","2","3","0"], c:0, h:"直接代入", exp:"函數基本定義。"}] },
+        SCIENCE: { name: "原子領主", emoji: "⚡", q: [{q:"原子核中帶正電的是？", a:["電子","中子","質子","夸克"], c:2, h:"Positive", exp:"質子帶正電。"}] }
+    };
+
+    let state = {
+        hp: 100, maxHp: 100, exp: parseInt(localStorage.getItem('edu_exp') || 0),
+        todos: JSON.parse(localStorage.getItem('edu_todos') || '[]'),
+        examDate: localStorage.getItem('edu_exam_date') || '',
+        mistakes: JSON.parse(localStorage.getItem('edu_mistakes') || '[]'),
+        currentSet: [], index: 0, combo: 0
+    };
+
+    // --- Core UI Logic ---
+    function switchTab(tabId) {
+        ['dungeon', 'planner', 'index'].forEach(t => {
+            document.getElementById(`tab-${t}`).classList.toggle('active', t === tabId);
+            document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabId);
+        });
+        if(tabId === 'index') renderIndex();
+        if(tabId === 'planner') renderTodos();
+    }
+
+    function updateHUD() {
+        document.getElementById('playerHp').style.width = (state.hp/state.maxHp)*100 + '%';
+        const lv = Math.floor(state.exp / 200) + 1;
+        document.getElementById('level').textContent = lv;
+        document.getElementById('expDisplay').textContent = state.exp;
+        
+        if (state.examDate) {
+            const diff = Math.ceil((new Date(state.examDate) - new Date()) / (1000 * 60 * 60 * 24));
+            document.getElementById('countdownDisplay').textContent = diff > 0 ? `考試倒數: ${diff} 天` : (diff === 0 ? "今日大考！加油！" : "考試已結束");
+        }
+    }
+
+    // --- Planner Logic ---
+    function updateCountdown() {
+        state.examDate = document.getElementById('examDateInput').value;
+        localStorage.setItem('edu_exam_date', state.examDate);
+        updateHUD();
+    }
+
+    function renderTodos() {
+        const container = document.getElementById('todoList');
+        container.innerHTML = '';
+        state.todos.forEach((todo, i) => {
+            const div = document.createElement('div');
+            div.className = `todo-item ${todo.done ? 'done' : ''}`;
+            div.innerHTML = `
+                <span class="text-xs">${todo.text}</span>
+                <div class="flex gap-2">
+                    <button onclick="toggleTodo(${i})" class="text-[10px] ${todo.done ? 'text-slate-400' : 'text-green-400'}">✓</button>
+                    <button onclick="deleteTodo(${i})" class="text-[10px] text-red-400">×</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+        document.getElementById('examDateInput').value = state.examDate;
+    }
+
+    function addTodo() {
+        const input = document.getElementById('todoInput');
+        if(!input.value) return;
+        state.todos.push({ text: input.value, done: false });
+        input.value = '';
+        saveTodos();
+    }
+
+    function toggleTodo(i) {
+        if(!state.todos[i].done) {
+            state.hp = Math.min(state.maxHp, state.hp + 10);
+            state.exp += 10;
+        }
+        state.todos[i].done = !state.todos[i].done;
+        saveTodos();
+        updateHUD();
+    }
+
+    function deleteTodo(i) {
+        state.todos.splice(i, 1);
+        saveTodos();
+    }
+
+    function saveTodos() {
+        localStorage.setItem('edu_todos', JSON.stringify(state.todos));
+        renderTodos();
+    }
+
+    // --- Battle Logic ---
+    function startGame(cat) {
+        state.index = 0; state.combo = 0; state.hp = 100;
+        state.currentSet = [...quizData[cat].q].sort(() => Math.random() - 0.5);
+        document.getElementById('monsterEmoji').textContent = quizData[cat].emoji;
+        document.getElementById('monsterName').textContent = `BOSS: ${quizData[cat].name}`;
+        document.getElementById('dungeon-menu').classList.add('hidden');
+        document.getElementById('battle-ui').classList.remove('hidden');
+        renderQuestion();
+    }
+
+    function renderQuestion() {
+        const q = state.currentSet[state.index];
+        document.getElementById('questionText').textContent = q.q;
+        const opts = document.getElementById('options');
+        opts.innerHTML = '';
+        q.a.forEach((t, i) => {
+            const b = document.createElement('button');
+            b.className = "battle-btn w-full p-2 text-left rounded text-xs";
+            b.innerHTML = `<span class="opacity-50 mr-2">[${i+1}]</span> ${t}`;
+            b.onclick = () => handleAnswer(i);
+            opts.appendChild(b);
+        });
+    }
+
+    function handleAnswer(i) {
+        const q = state.currentSet[state.index];
+        if(i === q.c) {
+            state.exp += 20; state.combo++;
+        } else {
+            state.hp -= 30; state.combo = 0;
+            if(!state.mistakes.find(m => m.q === q.q)) {
+                state.mistakes.push(q);
+                localStorage.setItem('edu_mistakes', JSON.stringify(state.mistakes));
+            }
+        }
+        updateHUD();
+        if(state.hp <= 0 || state.index >= state.currentSet.length - 1) finish();
+        else { state.index++; renderQuestion(); }
+    }
+
+    function finish() {
+        document.getElementById('resultOverlay').classList.remove('hidden');
+        document.getElementById('resultTitle').textContent = state.hp > 0 ? "CLEAR!" : "DEFEAT";
+        document.getElementById('resultStats').innerHTML = `<p>獲得 EXP: +${state.index * 20}</p>`;
+        localStorage.setItem('edu_exp', state.exp);
+    }
+
+    function closeResult() {
+        document.getElementById('resultOverlay').classList.add('hidden');
+        document.getElementById('battle-ui').classList.add('hidden');
+        document.getElementById('dungeon-menu').classList.remove('hidden');
+        document.getElementById('monsterName').textContent = "請選擇地牢";
+        document.getElementById('monsterEmoji').textContent = "🏯";
+    }
+
+    function renderIndex() {
+        const list = document.getElementById('indexList');
+        list.innerHTML = state.mistakes.length ? '' : '<p class="text-xs text-slate-500">尚無錯題紀錄</p>';
+        state.mistakes.forEach(m => {
+            list.innerHTML += `<div class="bg-black/40 p-2 rounded border-l-2 border-pink-500"><p class="text-xs text-pink-300">Q: ${m.q}</p><p class="text-[10px] text-green-400 mt-1">Ans: ${m.a[m.c]}</p></div>`;
+        });
+    }
+
+    updateHUD();
+</script>
+
+</body>
+</html>
